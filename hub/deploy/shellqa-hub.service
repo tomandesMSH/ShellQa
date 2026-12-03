@@ -1,0 +1,14 @@
+[Unit]
+Description=Shell Slapanice - hub cen paliv
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/shellqa.env
+WorkingDirectory=/opt/shellqa
+ExecStart=/opt/shellqa/.venv/bin/uvicorn hub.app:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

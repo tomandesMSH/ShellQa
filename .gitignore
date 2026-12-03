@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.db
+.pytest_cache/
+totem-ir/.pio/
+totem-ir/include/config.h

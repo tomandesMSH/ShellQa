@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ceny paliv</title>
+<style>
+  :root {
+    --yellow: #FFD500;
+    --red: #DD1D21;
+    --ink: #1d1d1b;
+    --muted: #6b6b66;
+    --gap: 2.2vmin;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--yellow);
+    color: var(--ink);
+    font-family: "Noto Sans", "Helvetica Neue", Arial, "DejaVu Sans", sans-serif;
+    overflow: hidden;
+    cursor: none;
+    display: flex;
+    flex-direction: column;
+    padding: var(--gap);
+    gap: var(--gap);
+  }
+  #board {
+    flex: 1;
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  @media (orientation: portrait) {
+    #board { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); }
+  }
+  .card {
+    background: #fff;
+    border-radius: 3.2vmin;
+    box-shadow: 0 0.6vmin 1.6vmin rgba(120, 90, 0, .18);
+    padding: 3vmin 4vmin;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .name {
+    font-size: 4.6vmin;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+  .name .vp { color: var(--red); white-space: nowrap; }
+  .price {
+    align-self: flex-end;
+    display: flex;
+    align-items: baseline;
+    gap: 1.5vmin;
+    font-variant-numeric: tabular-nums;
+  }
+  .price .value {
+    font-size: 15vmin;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  @media (orientation: portrait) {
+    .price .value { font-size: 11vmax; }
+    .name { font-size: 3.4vmax; }
+  }
+  .price .unit { font-size: 4vmin; font-weight: 700; color: var(--muted); }
+  .price.changed .value { animation: flash 1.2s ease-out 2; }
+  @keyframes flash { 0% { color: var(--red); } 100% { color: var(--ink); } }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 2.2vmin;
+    font-weight: 600;
+    padding: 0 1vmin;
+  }
+  #offline { color: var(--red); visibility: hidden; }
+  #offline.on { visibility: visible; }
+</style>
+</head>
+<body>
+  <main id="board"></main>
+  <footer>
+    <span id="valid">Ceny za 1 litr vč. DPH</span>
+    <span id="offline">● bez spojení se serverem – zobrazena poslední známá cena</span>
+  </footer>
+
+<script>
+const board = document.getElementById("board");
+const valid = document.getElementById("valid");
+const offline = document.getElementById("offline");
+let last = {};
+
+function fmtPrice(cents) {
+  if (cents == null) return "–,––";
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
+
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("cs-CZ") + " " + d.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
+}
+
+function nameHtml(p) {
+  if (!p.vpower) return p.name;
+  const base = p.name.replace(/\s*V-Power\s*/i, "");
+  return `${base} <span class="vp">V-Power</span>`;
+}
+
+function render(state) {
+  board.innerHTML = "";
+  for (const p of state.products) {
+    const cents = state.prices[p.id];
+    const card = document.createElement("section");
+    card.className = "card";
+    const changed = last[p.id] !== undefined && last[p.id] !== cents;
+    card.innerHTML = `
+      <div class="name">${nameHtml(p)}</div>
+      <div class="price${changed ? " changed" : ""}">
+        <span class="value">${fmtPrice(cents)}</span><span class="unit">Kč/l</span>
+      </div>`;
+    board.appendChild(card);
+  }
+  last = { ...state.prices };
+  valid.textContent = "Ceny za 1 litr vč. DPH" + (state.updated_at ? " · platné od " + fmtDate(state.updated_at) : "");
+  localStorage.setItem("shellqa-state", JSON.stringify(state));
+}
+
+// Poslední známý stav (po výpadku proudu / sítě)
+const cached = localStorage.getItem("shellqa-state");
+if (cached) { try { const s = JSON.parse(cached); render(s); last = { ...s.prices }; } catch {} }
+
+// Pojistka vedle WebSocketu: načíst stav přes HTTP hned a pak každou minutu
+async function poll() {
+  try {
+    const r = await fetch("/api/prices", { cache: "no-store" });
+    if (r.ok) { render(await r.json()); offline.classList.remove("on"); }
+  } catch {}
+}
+poll();
+setInterval(poll, 60000);
+
+let pingTimer;
+function connect() {
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => {
+    offline.classList.remove("on");
+    pingTimer = setInterval(() => ws.readyState === 1 && ws.send("ping"), 25000);
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "prices") render(msg);
+  };
+  ws.onclose = () => {
+    clearInterval(pingTimer);
+    offline.classList.add("on");
+    setTimeout(connect, 3000);
+  };
+  ws.onerror = () => ws.close();
+}
+connect();
+</script>
+</body>
+</html>

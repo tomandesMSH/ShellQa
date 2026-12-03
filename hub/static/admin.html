@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Správa cen</title>
+<style>
+  :root { --yellow: #FFD500; --red: #DD1D21; --ink: #1d1d1b; --muted: #6b6b66; --line: #e6e2d3; --ok: #1f7a3a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: #f7f5ee; }
+  header { background: var(--yellow); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header a { color: var(--ink); font-size: 14px; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], input[type=password], input[inputmode] {
+    width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #cfcab8; border-radius: 8px; background: #fff;
+  }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .prices { display: grid; gap: 12px; }
+  .price-row { display: grid; grid-template-columns: 1fr 130px; gap: 12px; align-items: center; }
+  .price-row .pname { font-weight: 600; }
+  .price-row .pname small { display: block; font-weight: 400; color: var(--muted); }
+  .price-row input { text-align: right; font-size: 20px; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .warn { grid-column: 1 / -1; color: var(--red); font-size: 13px; margin-top: -6px; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; padding: 12px 16px; border: 1px solid #b8b29c; background: #fff; cursor: pointer; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); width: 100%; font-size: 16px; }
+  button.confirm { background: var(--red); color: #fff; border-color: var(--red); }
+  button:disabled { opacity: .5; cursor: default; }
+  .scan { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .scan input[type=file] { display: none; }
+  .msg { font-size: 14px; margin-top: 10px; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--red); }
+  #summary { display: none; border: 2px solid var(--red); border-radius: 10px; padding: 12px; margin-top: 12px; }
+  #summary table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+  #summary td { padding: 4px 0; } #summary td:not(:first-child) { text-align: right; }
+  #summary .actions { display: flex; gap: 8px; } #summary .actions button { flex: 1; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 12px 0; }
+  table.hist { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.hist th, table.hist td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  details pre { white-space: pre-wrap; font-size: 12px; background: #f3f1ea; padding: 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ceny paliv · Šlapanice</h1>
+  <a href="/display" target="_blank">Náhled obrazovky ↗</a>
+</header>
+<main>
+  <section>
+    <div class="row">
+      <div><label for="user">Kdo mění ceny</label><input type="text" id="user" placeholder="Jméno"></div>
+      <div><label for="pin">PIN</label><input type="password" id="pin" inputmode="numeric" placeholder="(je-li nastaven)"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>1. Načíst z účtenky</h2>
+    <div class="scan">
+      <button type="button" onclick="document.getElementById('photo').click()">Vyfotit účtenku</button>
+      <input type="file" id="photo" accept="image/*" capture="environment">
+      <span id="ocrStatus" class="msg"></span>
+    </div>
+    <details id="ocrTextBox" hidden><summary>Rozpoznaný text</summary><pre id="ocrText"></pre></details>
+  </section>
+
+  <section>
+    <h2>2. Zkontrolovat ceny (Kč/l)</h2>
+    <div class="prices" id="prices"></div>
+    <label class="check"><input type="checkbox" id="toTotem" checked> Odeslat i na totem</label>
+    <button class="primary" id="review">Pokračovat ke kontrole</button>
+    <div id="summary">
+      <strong>Opravdu nastavit tyto ceny?</strong>
+      <table id="sumTable"></table>
+      <div class="actions">
+        <button id="cancel">Zpět</button>
+        <button class="confirm" id="send">Potvrdit a odeslat</button>
+      </div>
+    </div>
+    <div id="sendStatus" class="msg"></div>
+  </section>
+
+  <section>
+    <h2>Totem</h2>
+    <div class="scan">
+      <button id="resend">Znovu odeslat aktuální ceny na totem</button>
+      <span id="totemStatus" class="msg"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Historie změn</h2>
+    <table class="hist"><thead><tr><th>Kdy</th><th>Produkt</th><th>Cena</th><th>Kdo</th><th>Totem</th></tr></thead><tbody id="hist"></tbody></table>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let products = [], current = {};
+const names = () => Object.fromEntries(products.map(p => [p.id, p.name]));
+const fmt = (kc) => kc == null || isNaN(kc) ? "–" : kc.toFixed(2).replace(".", ",");
+
+$("user").value = localStorage.getItem("shellqa-user") || "";
+$("pin").value = localStorage.getItem("shellqa-pin") || "";
+$("user").onchange = () => localStorage.setItem("shellqa-user", $("user").value);
+$("pin").onchange = () => localStorage.setItem("shellqa-pin", $("pin").value);
+const headers = (json = true) => ({ ...(json ? { "Content-Type": "application/json" } : {}), "X-Pin": $("pin").value });
+
+async function errText(r) {
+  try { const j = await r.json(); return j.detail || JSON.stringify(j); } catch { return r.statusText; }
+}
+
+function setMsg(el, text, ok) { el.textContent = text; el.className = "msg " + (ok === true ? "ok" : ok === false ? "err" : ""); }
+
+async function load() {
+  const s = await (await fetch("/api/prices")).json();
+  products = s.products;
+  current = Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, v == null ? null : v / 100]));
+  $("prices").innerHTML = products.map(p => `
+    <div class="price-row">
+      <div class="pname">${p.name}<small>nyní: ${fmt(current[p.id])} Kč</small></div>
+      <input inputmode="decimal" id="in-${p.id}" value="${current[p.id] == null ? "" : fmt(current[p.id])}" autocomplete="off">
+      <div class="warn" id="w-${p.id}"></div>
+    </div>`).join("");
+  products.forEach(p => $("in-" + p.id).addEventListener("input", () => { $("summary").style.display = "none"; checkWarnings(); }));
+  loadHistory();
+}
+
+function readForm() {
+  const out = {}, errors = [];
+  for (const p of products) {
+    const raw = $("in-" + p.id).value.trim().replace(",", ".");
+    if (!raw) continue;
+    const v = Number(raw);
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(raw) || isNaN(v)) errors.push(p.name);
+    else out[p.id] = v;
+  }
+  return { prices: out, errors };
+}
+
+async function checkWarnings() {
+  const { prices } = readForm();
+  products.forEach(p => $("w-" + p.id).textContent = "");
+  const r = await fetch("/api/check", { method: "POST", headers: headers(), body: JSON.stringify({ prices }) });
+  if (!r.ok) return;
+  const { warnings } = await r.json();
+  for (const [pid, w] of Object.entries(warnings)) $("w-" + pid).textContent = "⚠ " + w;
+}
+
+$("photo").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  setMsg($("ocrStatus"), "Čtu účtenku…");
+  const fd = new FormData(); fd.append("file", file);
+  const r = await fetch("/api/ocr", { method: "POST", headers: headers(false), body: fd });
+  e.target.value = "";
+  if (!r.ok) return setMsg($("ocrStatus"), "Chyba: " + await errText(r), false);
+  const res = await r.json();
+  for (const [pid, kc] of Object.entries(res.prices)) $("in-" + pid).value = fmt(kc);
+  $("ocrText").textContent = res.text; $("ocrTextBox").hidden = false;
+  const n = Object.keys(res.prices).length;
+  const miss = res.missing.map(id => names()[id]).join(", ");
+  setMsg($("ocrStatus"), `Načteno ${n}/4 cen.` + (miss ? ` Nenalezeno: ${miss} – doplňte ručně.` : " Zkontrolujte je."), n === 4);
+  $("summary").style.display = "none";
+  checkWarnings();
+};
+
+$("review").onclick = () => {
+  const { prices, errors } = readForm();
+  if (errors.length) return setMsg($("sendStatus"), "Neplatná cena: " + errors.join(", "), false);
+  if (!Object.keys(prices).length) return setMsg($("sendStatus"), "Zadejte ceny.", false);
+  if (!$("user").value.trim()) return setMsg($("sendStatus"), "Vyplňte, kdo ceny mění.", false);
+  $("sumTable").innerHTML = "<tr><td></td><td>nyní</td><td>nově</td></tr>" + products.filter(p => p.id in prices).map(p => {
+    const changed = current[p.id] == null || Math.round(current[p.id] * 100) !== Math.round(prices[p.id] * 100);
+    return `<tr><td>${p.name}</td><td>${fmt(current[p.id])}</td><td><b style="color:${changed ? "var(--red)" : "inherit"}">${fmt(prices[p.id])}</b></td></tr>`;
+  }).join("");
+  setMsg($("sendStatus"), "");
+  $("summary").style.display = "block";
+};
+$("cancel").onclick = () => $("summary").style.display = "none";
+
+$("send").onclick = async () => {
+  const { prices } = readForm();
+  $("send").disabled = true;
+  setMsg($("sendStatus"), $("toTotem").checked ? "Ukládám a vysílám na totem (může trvat i minutu)…" : "Ukládám…");
+  try {
+    const r = await fetch("/api/prices", { method: "POST", headers: headers(), body: JSON.stringify({
+      prices, user: $("user").value, source: $("ocrTextBox").hidden ? "manual" : "ocr", send_to_totem: $("toTotem").checked }) });
+    if (!r.ok) return setMsg($("sendStatus"), "Chyba: " + await errText(r), false);
+    const res = await r.json();
+    $("summary").style.display = "none";
+    const t = res.totem;
+    setMsg($("sendStatus"), `Uloženo, monitory aktualizovány. Totem: ${t.message}` + (t.ok === false ? " – zkontrolujte totem!" : ""), t.ok !== false);
+    load();
+  } finally { $("send").disabled = false; }
+};
+
+$("resend").onclick = async () => {
+  $("resend").disabled = true;
+  setMsg($("totemStatus"), "Vysílám…");
+  try {
+    const r = await fetch("/api/totem/resend", { method: "POST", headers: headers() });
+    if (!r.ok) return setMsg($("totemStatus"), "Chyba: " + await errText(r), false);
+    const t = await r.json();
+    setMsg($("totemStatus"), t.message, t.ok);
+  } finally { $("resend").disabled = false; }
+};
+
+async function loadHistory() {
+  const rows = await (await fetch("/api/history?limit=40")).json();
+  const n = names();
+  $("hist").innerHTML = rows.map(h => `<tr>
+    <td>${new Date(h.changed_at).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+    <td>${n[h.product] || h.product}</td>
+    <td>${h.old_cents == null ? "" : fmt(h.old_cents / 100) + " → "}<b>${fmt(h.new_cents / 100)}</b></td>
+    <td>${h.user || ""}</td>
+    <td>${h.totem_status || "–"}</td></tr>`).join("") || "<tr><td colspan=5>Zatím žádné změny</td></tr>";
+}
+
+load();
+</script>
+</body>
+</html>

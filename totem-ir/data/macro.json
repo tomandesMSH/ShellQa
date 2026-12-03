@@ -1,0 +1,12 @@
+{
+  "khz": 38,
+  "key_delay_ms": 400,
+  "after_product_ms": 1500,
+  "digits": 4,
+  "products": {
+    "n95":      ["PROG", "P1", "D0", "D1", "D2", "D3", "OK"],
+    "n95vp":    ["PROG", "P2", "D0", "D1", "D2", "D3", "OK"],
+    "diesel":   ["PROG", "P3", "D0", "D1", "D2", "D3", "OK"],
+    "dieselvp": ["PROG", "P4", "D0", "D1", "D2", "D3", "OK"]
+  }
+}
