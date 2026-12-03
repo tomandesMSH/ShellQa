@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: [demo/**, .github/workflows/pages.yml]
+    paths: [demo/**, hub/static/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -24,8 +24,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Pages neumí spustit Python hub: vezmeme jeho stránky a podstrčíme jim simulované API (demo/mock-api.js)
+      - name: Sestavit demo
+        run: |
+          mkdir _site
+          cp demo/* _site/
+          for page in admin display; do
+            sed -e '0,/<script>/s##<script src="mock-api.js"></script><script>#' \
+                -e 's#href="/display"#href="display.html"#' \
+                "hub/static/$page.html" > "_site/$page.html"
+          done
+          grep -q 'mock-api.js' _site/admin.html
+          grep -q 'mock-api.js' _site/display.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: demo
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
